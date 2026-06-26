@@ -176,7 +176,7 @@
 
 .att__row {
   display: grid;
-  grid-template-columns: 34px 1fr auto;
+  grid-template-columns: 34px 1fr auto auto;
   align-items: center;
   min-height: 40px;
   width: 100%;
@@ -239,11 +239,25 @@ button.att__row {
   color: var(--ink);
 }
 .att__date {
-  font-size: 11px;
+  justify-self: end;
+  font: inherit;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  cursor: pointer;
+  color-scheme: light;
+}
+.att__date:hover,
+.att__date:focus-visible {
+  border-color: #e0e2e8;
+  background: #fff;
+  outline: none;
 }
 .att__remove {
   justify-self: end;

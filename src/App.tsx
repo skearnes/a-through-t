@@ -24,16 +24,6 @@ function formatSyncedAt(iso: string): string {
   });
 }
 
-/** Format an ISO YYYY-MM-DD as a short "Mon D" label. */
-function formatDate(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  if (!y || !m || !d) return "";
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-}
-
 function countVisited(names: Iterable<string>, visited: Visited): number {
   let n = 0;
   for (const name of names) if (name in visited) n += 1;
@@ -123,6 +113,22 @@ export default function App() {
             2600,
           );
         }
+        persist(next);
+        return next;
+      });
+    },
+    [persist],
+  );
+
+  // Edit a recorded visit date. An empty value keeps the station marked but
+  // clears its date (null = visited, date unknown).
+  const setVisitDate = useCallback(
+    (name: string, iso: string) => {
+      setVisited((prev) => {
+        if (!(name in prev)) return prev;
+        const value = iso || null;
+        if (prev[name] === value) return prev;
+        const next: Visited = { ...prev, [name]: value };
         persist(next);
         return next;
       });
@@ -322,10 +328,15 @@ export default function App() {
                         <span className="att__rail">
                           <span className="att__dot" />
                         </span>
-                        <span className="att__name">
-                          {name}
-                          {date && <span className="att__date">{formatDate(date)}</span>}
-                        </span>
+                        <span className="att__name">{name}</span>
+                        <input
+                          className="att__date"
+                          type="date"
+                          value={date ?? ""}
+                          max={today()}
+                          onChange={(e) => setVisitDate(name, e.target.value)}
+                          aria-label={`Visit date for ${name}`}
+                        />
                         <button
                           className="att__remove"
                           onClick={() => removeVisit(name)}
