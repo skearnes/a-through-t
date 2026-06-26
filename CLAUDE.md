@@ -11,20 +11,27 @@ monetization later (print-on-demand completed-map posters, tip jar) — not a Sa
 brand/UX corrections (see the original handoff) are applied: renamed to "a through t", no T
 roundel, Mattapan folded under the Red Line, and undo is a deliberate confirmed action.
 
-- **Branch:** `scaffold-app`. Two commits in: the scaffold (`61f75e9`) and the live MBTA
-  sync (`e9f986f`). Not yet merged to `main` / opened as a PR. `mbta_rapid_transit/`,
-  `map.html`, `LICENSE` are reference assets, untouched.
+- **Branch:** `scaffold-app`, several commits in, not yet merged to `main` / opened as a PR.
+  **History was rewritten** (`git filter-repo`) to purge the bulky `mbta/` and
+  `mbta_rapid_transit/` GIS assets — they're now gitignored, kept on disk only, and all
+  commit hashes from the scaffold onward changed. `map.html`, `LICENSE` are untouched
+  reference assets. Nothing has been pushed.
 - **First steps in a fresh clone/session:** `npm install`, then `npm run dev` (serves at
   `http://localhost:5173/`). `npm run build` runs the typecheck + production build.
-- **Done — live MBTA V3 sync:** `src/mbta.ts` fetches the canonical route patterns and a
-  "Sync from MBTA" button swaps the static list for the live one, cached in localStorage
-  with a "last synced" timestamp (`loadLines`/`saveLines` in `storage.ts`). `src/data.ts`
-  remains the offline fallback used until the first successful sync; failures keep the
-  current list. Each canonical pattern renders as one full terminal-to-terminal branch
-  (so shared trunk stations repeat across branches by design — visit state is by name, so
-  counts still dedupe). Verified live (125 unique stations) and in-browser.
-- **Immediate next task:** per-station visit dates (storage already uses the date-map shape,
-  so no migration). See "Then: per-station visit dates."
+- **Done — live MBTA V3 sync:** `src/mbta.ts` fetches station lists and a "Sync from MBTA"
+  button swaps the static list for the live one, cached in localStorage with a "last synced"
+  timestamp (`loadLines`/`saveLines` in `storage.ts`). `src/data.ts` is the offline fallback
+  until the first successful sync; failures keep the current list. Rail uses canonical route
+  patterns (one full terminal-to-terminal branch each — shared trunk stations repeat across
+  branches by design; visit state is by name, so counts dedupe). The **Silver Line** (BRT,
+  no canonical patterns) uses each route's most complete *typical* pattern → every stop incl.
+  the surface "Washington St @ …" SL4/SL5 bus stops. Network total **158 unique stations**.
+- **Done — per-station visit dates:** each visited row has a native date picker. Visits are
+  confirmed *through* the picker (tapping a station opens it rather than marking immediately),
+  and dates are editable **only** via the picker (manual digit entry blocked). `today()` caps
+  the max date.
+- **Possible next tasks:** share-card date range + completion sparkline (the dates feature
+  enabled this); real geo coordinates → schematic map; Commuter Rail toggle. See roadmap below.
 - A `.claude/launch.json` ("dev" → `npm run dev`, port 5173) exists for the preview/`/run`
   tooling.
 - `npm audit` flags 2 advisories, both in Vite's dev-only esbuild toolchain — not shipped
