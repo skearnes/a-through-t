@@ -18,3 +18,7 @@ npm-debug.log*
 
 # env
 *.local
+
+# MBTA GIS reference assets — kept locally, never committed
+mbta/
+mbta_rapid_transit/
