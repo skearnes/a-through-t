@@ -47,6 +47,14 @@ const SILVER_LABELS: Record<string, string> = {
   "746": "SLW · Silver Line Way",
 };
 
+/** Branch letters for the Green Line's per-branch route ids. */
+const GREEN_LETTERS: Record<string, string> = {
+  "Green-B": "B",
+  "Green-C": "C",
+  "Green-D": "D",
+  "Green-E": "E",
+};
+
 const ROUTES = LINE_META.flatMap((l) => l.routeIds);
 
 const API_URL =
@@ -127,27 +135,64 @@ export async function fetchLines(): Promise<Line[]> {
     (byRoute.get(routeId) ?? byRoute.set(routeId, []).get(routeId)!).push(pattern);
   }
 
-  const toRoute = (routeId: string, pattern: Resource, stations: string[]): Route => ({
-    id: `${routeId}-${pattern.id}`,
-    label: SILVER_LABELS[routeId] ?? `${stations[0]} – ${stations[stations.length - 1]}`,
+  const toRoute = (id: string, label: string, stations: string[]): Route => ({
+    id,
+    label,
     stations,
   });
+
+  // Default branch label: the Silver Line's named services, the Green Line's
+  // branch letter + terminal, otherwise the two endpoints.
+  const branchLabel = (routeId: string, stations: string[]): string => {
+    if (SILVER_LABELS[routeId]) return SILVER_LABELS[routeId];
+    const letter = GREEN_LETTERS[routeId];
+    if (letter) return `${letter} — ${stations[stations.length - 1]}`;
+    return `${stations[0]} – ${stations[stations.length - 1]}`;
+  };
 
   const routesForRoute = (routeId: string): Route[] => {
     const patterns = byRoute.get(routeId) ?? [];
 
-    // Rail routes have canonical patterns — each is a full branch. Prefer
-    // direction 0, falling back to 1 only if a route has no canonical dir-0.
+    // Rail routes have canonical patterns. Prefer direction 0, falling back to
+    // 1 only if a route has no canonical dir-0.
     const canonical = patterns.filter((p) => p.attributes?.canonical === true);
     if (canonical.length > 0) {
       const dir0 = canonical.filter((p) => p.attributes?.direction_id === 0);
       const chosen = dir0.length > 0 ? dir0 : canonical;
-      const routes: Route[] = [];
-      for (const pattern of chosen) {
-        const stations = stationsFor(pattern);
-        if (stations.length > 0) routes.push(toRoute(routeId, pattern, stations));
+      const built = chosen
+        .map((p) => ({ id: p.id, stations: stationsFor(p) }))
+        .filter((b) => b.stations.length > 0);
+      if (built.length === 0) return [];
+
+      // A route with several canonical branches (the Red Line's Ashmont +
+      // Braintree) shares a northern trunk. Factor the common leading stops
+      // into one section and give each branch only its divergent tail, so the
+      // trunk isn't repeated — matching how the map draws it.
+      if (built.length >= 2) {
+        const lists = built.map((b) => b.stations);
+        const minLen = Math.min(...lists.map((l) => l.length));
+        let prefix = 0;
+        while (prefix < minLen && lists.every((l) => l[prefix] === lists[0][prefix])) {
+          prefix += 1;
+        }
+        const routes: Route[] = [];
+        if (prefix > 0) {
+          const trunk = lists[0].slice(0, prefix);
+          routes.push(
+            toRoute(`${routeId}-trunk`, `${trunk[0]} – ${trunk[trunk.length - 1]}`, trunk),
+          );
+        }
+        for (const b of built) {
+          const tail = b.stations.slice(prefix);
+          if (tail.length > 0) {
+            routes.push(toRoute(`${routeId}-${b.id}`, `${tail[tail.length - 1]} branch`, tail));
+          }
+        }
+        return routes;
       }
-      return routes;
+
+      const only = built[0];
+      return [toRoute(`${routeId}-${only.id}`, branchLabel(routeId, only.stations), only.stations)];
     }
 
     // Bus routes (Silver Line) have no canonical patterns, so use the single
@@ -163,7 +208,7 @@ export async function fetchLines(): Promise<Line[]> {
         bestStations = stations;
       }
     }
-    return best ? [toRoute(routeId, best, bestStations)] : [];
+    return best ? [toRoute(`${routeId}-${best.id}`, branchLabel(routeId, bestStations), bestStations)] : [];
   };
 
   const lines: Line[] = [];
