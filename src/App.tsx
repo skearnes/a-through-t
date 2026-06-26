@@ -1,4 +1,11 @@
-import { useState, useEffect, useMemo, useCallback, type CSSProperties } from "react";
+import {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { LINES, allStations, lineStations, type Line } from "./data";
 import {
   loadVisited,
@@ -22,6 +29,24 @@ function formatSyncedAt(iso: string): string {
     day: "numeric",
     year: "numeric",
   });
+}
+
+/** Open a date input's native picker, ignoring the error if it's already open. */
+function openPicker(el: HTMLInputElement): void {
+  try {
+    el.showPicker?.();
+  } catch {
+    // showPicker throws if a picker is already showing — nothing to do.
+  }
+}
+
+/**
+ * Keyboard handler for a picker-only date input: block manual digit entry, but
+ * let Enter/Space open the native calendar so it stays keyboard-accessible.
+ */
+function pickerOnlyKeyDown(e: ReactKeyboardEvent<HTMLInputElement>): void {
+  e.preventDefault();
+  if (e.key === "Enter" || e.key === " ") openPicker(e.currentTarget);
 }
 
 function countVisited(names: Iterable<string>, visited: Visited): number {
@@ -90,14 +115,14 @@ export default function App() {
     }
   }, [persist]);
 
-  // Mark a station visited with today's date. Tapping an already-visited station
-  // is a no-op here — removal is a separate, deliberate action so a stray tap
-  // can't wipe a recorded visit.
+  // Mark a station visited with a chosen date (confirmed via the date picker).
+  // Tapping an already-visited station is a no-op here — removal is a separate,
+  // deliberate action so a stray tap can't wipe a recorded visit.
   const markVisited = useCallback(
-    (name: string, line: Line) => {
+    (name: string, line: Line, date: string) => {
       setVisited((prev) => {
         if (name in prev) return prev;
-        const next: Visited = { ...prev, [name]: today() };
+        const next: Visited = { ...prev, [name]: date || today() };
         const stations = lineStations(line);
         let complete = stations.size > 0;
         for (const n of stations) {
@@ -300,21 +325,34 @@ export default function App() {
                     const first = i === 0;
                     const last = i === r.stations.length - 1;
                     if (!on) {
+                      // Tapping a station opens the date picker to confirm the
+                      // visit date rather than marking it immediately. A full-row
+                      // transparent date input is the tap target; choosing a date
+                      // (the picker's confirmation) marks the station.
                       return (
-                        <button
+                        <div
                           key={name + i}
-                          className="att__row"
+                          className="att__row att__row--pick"
                           data-on={false}
                           data-first={first}
                           data-last={last}
-                          onClick={() => markVisited(name, active)}
-                          aria-pressed={false}
                         >
                           <span className="att__rail">
                             <span className="att__dot" />
                           </span>
                           <span className="att__name">{name}</span>
-                        </button>
+                          <input
+                            className="att__pick"
+                            type="date"
+                            max={today()}
+                            onKeyDown={pickerOnlyKeyDown}
+                            onClick={(e) => openPicker(e.currentTarget)}
+                            onChange={(e) =>
+                              e.target.value && markVisited(name, active, e.target.value)
+                            }
+                            aria-label={`Mark ${name} visited — choose a visit date`}
+                          />
+                        </div>
                       );
                     }
                     return (
@@ -334,6 +372,8 @@ export default function App() {
                           type="date"
                           value={date ?? ""}
                           max={today()}
+                          onKeyDown={pickerOnlyKeyDown}
+                          onClick={(e) => openPicker(e.currentTarget)}
                           onChange={(e) => setVisitDate(name, e.target.value)}
                           aria-label={`Visit date for ${name}`}
                         />
