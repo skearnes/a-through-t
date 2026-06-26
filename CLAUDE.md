@@ -11,16 +11,22 @@ monetization later (print-on-demand completed-map posters, tip jar) — not a Sa
 brand/UX corrections (see the original handoff) are applied: renamed to "a through t", no T
 roundel, Mattapan folded under the Red Line, and undo is a deliberate confirmed action.
 
-- **Branch:** `scaffold-app`. The scaffold is **not committed yet** — `src/`, configs,
-  `package.json`, etc. are untracked. Existing `mbta_rapid_transit/`, `map.html`, `LICENSE`
-  are reference assets, untouched. Run `git status` to confirm before you commit.
+- **Branch:** `scaffold-app`. Two commits in: the scaffold (`61f75e9`) and the live MBTA
+  sync (`e9f986f`). Not yet merged to `main` / opened as a PR. `mbta_rapid_transit/`,
+  `map.html`, `LICENSE` are reference assets, untouched.
 - **First steps in a fresh clone/session:** `npm install`, then `npm run dev` (serves at
   `http://localhost:5173/`). `npm run build` runs the typecheck + production build.
-- **Immediate next task:** wire the live MBTA V3 fetch + "Sync from MBTA" button, replacing
-  the static `src/data.ts` (keep it as the offline fallback). Parser recipe is below under
-  "Next: live data from the MBTA V3 API."
-- **After that:** per-station visit dates (storage already uses the date-map shape, so no
-  migration). See "Then: per-station visit dates."
+- **Done — live MBTA V3 sync:** `src/mbta.ts` fetches the canonical route patterns and a
+  "Sync from MBTA" button swaps the static list for the live one, cached in localStorage
+  with a "last synced" timestamp (`loadLines`/`saveLines` in `storage.ts`). `src/data.ts`
+  remains the offline fallback used until the first successful sync; failures keep the
+  current list. Each canonical pattern renders as one full terminal-to-terminal branch
+  (so shared trunk stations repeat across branches by design — visit state is by name, so
+  counts still dedupe). Verified live (125 unique stations) and in-browser.
+- **Immediate next task:** per-station visit dates (storage already uses the date-map shape,
+  so no migration). See "Then: per-station visit dates."
+- A `.claude/launch.json` ("dev" → `npm run dev`, port 5173) exists for the preview/`/run`
+  tooling.
 - `npm audit` flags 2 advisories, both in Vite's dev-only esbuild toolchain — not shipped
   code, safe to ignore for now.
 
@@ -55,11 +61,12 @@ Station data is currently the **static fallback** in `src/data.ts`.
   map" mechanic is the whole point.
 - **Mobile-first.** Tap targets ≥ 40px, responsive, respect `prefers-reduced-motion`.
 
-## Next: live data from the MBTA V3 API (authoritative, no key needed)
+## Done: live data from the MBTA V3 API (implemented in `src/mbta.ts`)
 
-Replace the static `src/data.ts` list with a live fetch (keep the static list as an offline
-fallback + a "Sync from MBTA" button with a "last synced" timestamp). Because the MBTA keeps
-changing the map, **live sync is the feature, not a nicety.**
+**Implemented** (commit `e9f986f`) — recipe kept below as reference for the parser. The live
+fetch replaces the static `src/data.ts` list (kept as an offline fallback) behind a "Sync
+from MBTA" button with a "last synced" timestamp. Because the MBTA keeps changing the map,
+**live sync is the feature, not a nicety.**
 
 Use **canonical route patterns**, whose representative trip's stops are the full ordered set
 of physical stops on each branch (including infrequently served / closed ones — exactly what
