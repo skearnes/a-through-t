@@ -21,6 +21,69 @@ export interface Line {
   routes: Route[];
 }
 
+/**
+ * The Silver Line, as the map-style key stations rather than every bus stop.
+ *
+ * The Silver Line is bus rapid transit, so unlike the four rail lines it has no
+ * canonical route patterns in the V3 API — its representative trips are a mix of
+ * grade-separated stations and dozens of surface "Washington St @ …" bus stops.
+ * This is a hand-curated list of the recognizable stations the rapid-transit map
+ * shows; it is static and does not live-sync (the sync re-appends it as-is).
+ */
+export const SILVER_LINE: Line = {
+  id: "silver",
+  name: "Silver Line",
+  color: "#7C878E",
+  routes: [
+    {
+      id: "sl1",
+      label: "SL1 — Logan Airport",
+      stations: [
+        "South Station",
+        "Courthouse",
+        "World Trade Center",
+        "Silver Line Way",
+        "Logan Terminal A",
+        "Logan Terminal B",
+        "Logan Terminal C",
+        "Logan Terminal E",
+      ],
+    },
+    {
+      id: "sl2",
+      label: "SL2 — Design Center",
+      stations: [
+        "South Station",
+        "Courthouse",
+        "World Trade Center",
+        "Silver Line Way",
+        "Design Center",
+      ],
+    },
+    {
+      id: "sl3",
+      label: "SL3 — Chelsea",
+      stations: [
+        "South Station",
+        "Courthouse",
+        "World Trade Center",
+        "Silver Line Way",
+        "Eastern Avenue",
+        "Box District",
+        "Bellingham Square",
+        "Chelsea",
+      ],
+    },
+    {
+      // SL4 (South Station) and SL5 (Downtown Crossing) both run the Washington
+      // Street corridor to Nubian; map-style keeps only the named endpoints.
+      id: "sl45",
+      label: "SL4 / SL5 — Nubian",
+      stations: ["South Station", "Nubian"],
+    },
+  ],
+};
+
 export const LINES: Line[] = [
   {
     id: "red",
@@ -246,6 +309,7 @@ export const LINES: Line[] = [
       },
     ],
   },
+  SILVER_LINE,
 ];
 
 /** Set of every unique physical station name across all lines/branches. */

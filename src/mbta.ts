@@ -10,7 +10,7 @@
  * One unauthenticated GET is enough (the API allows 20 req/min, CORS-enabled).
  */
 
-import type { Line, Route } from "./data";
+import { SILVER_LINE, type Line, type Route } from "./data";
 
 /**
  * Display lines and the API route ids that roll up into each. Mattapan is a Red
@@ -137,5 +137,9 @@ export async function fetchLines(): Promise<Line[]> {
   }
 
   if (lines.length === 0) throw new Error("MBTA API returned no usable station data");
+
+  // The Silver Line (BRT) has no canonical patterns to sync, so carry the
+  // curated map-style list through alongside the freshly fetched rail lines.
+  lines.push(SILVER_LINE);
   return lines;
 }
