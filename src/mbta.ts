@@ -1,22 +1,23 @@
 /**
  * Live station data from the MBTA V3 API.
  *
- * The authoritative source for the completion checklist is the set of canonical
- * route patterns: each pattern's representative trip carries the full ordered
- * list of physical stops on a branch — including infrequently served and
- * temporarily closed ones, which is exactly what a completion checklist wants.
- * The static list in `data.ts` stays as an offline fallback.
+ * The authoritative source for the completion checklist is each route's
+ * representative trip, whose ordered stops are the full set of physical stops on
+ * a branch — including infrequently served and temporarily closed ones, exactly
+ * what a completion checklist wants. Rail lines expose this as canonical route
+ * patterns; the Silver Line (BRT) has none, so its most complete typical pattern
+ * is used instead. The static list in `data.ts` stays as an offline fallback.
  *
  * One unauthenticated GET is enough (the API allows 20 req/min, CORS-enabled).
  */
 
-import { SILVER_LINE, type Line, type Route } from "./data";
+import type { Line, Route } from "./data";
 
 /**
  * Display lines and the API route ids that roll up into each. Mattapan is a Red
- * Line trolley branch, and the four Green branches are one line — both are
- * grouped here rather than surfaced as separate top-level lines. Order is the
- * order lines and their branches render in.
+ * Line trolley branch, the four Green branches are one line, and the six Silver
+ * Line bus routes are one line — each is grouped here rather than surfaced as a
+ * separate top-level line. Order is the order lines and their branches render in.
  */
 const LINE_META: { id: string; name: string; color: string; routeIds: string[] }[] = [
   { id: "red", name: "Red Line", color: "#DA291C", routeIds: ["Red", "Mattapan"] },
@@ -28,14 +29,29 @@ const LINE_META: { id: string; name: string; color: string; routeIds: string[] }
     color: "#00843D",
     routeIds: ["Green-B", "Green-C", "Green-D", "Green-E"],
   },
+  {
+    id: "silver",
+    name: "Silver Line",
+    color: "#7C878E",
+    routeIds: ["741", "742", "743", "751", "749", "746"],
+  },
 ];
+
+/** Clear branch labels for the Silver Line's numeric API route ids. */
+const SILVER_LABELS: Record<string, string> = {
+  "741": "SL1 · Logan Airport",
+  "742": "SL2 · Design Center",
+  "743": "SL3 · Chelsea",
+  "751": "SL4 · Nubian",
+  "749": "SL5 · Nubian",
+  "746": "SLW · Silver Line Way",
+};
 
 const ROUTES = LINE_META.flatMap((l) => l.routeIds);
 
 const API_URL =
   "https://api-v3.mbta.com/route_patterns" +
   `?filter[route]=${ROUTES.join(",")}` +
-  "&filter[canonical]=true" +
   "&include=representative_trip.stops" +
   "&fields[stop]=name";
 
@@ -71,7 +87,7 @@ function relRefs(res: Resource, name: string): Ref[] {
  * Fetch the canonical station lists from the MBTA V3 API.
  *
  * @returns Lines in the same shape as the static `data.ts` list, one branch per
- *   canonical route pattern with stations in physical order.
+ *   route pattern with stations in physical order.
  * @throws If the request fails or the response can't be parsed into any lines.
  */
 export async function fetchLines(): Promise<Line[]> {
@@ -102,31 +118,52 @@ export async function fetchLines(): Promise<Line[]> {
     return names;
   };
 
-  // Group canonical patterns by route, preferring direction 0 and falling back
-  // to direction 1 only for routes that have no canonical pattern in direction 0.
+  // Group every returned pattern by route; selection (canonical vs. typical)
+  // happens per route below.
   const byRoute = new Map<string, Resource[]>();
   for (const pattern of body.data ?? []) {
-    if (pattern.attributes?.canonical !== true) continue;
     const routeId = relRef(pattern, "route")?.id;
     if (!routeId) continue;
     (byRoute.get(routeId) ?? byRoute.set(routeId, []).get(routeId)!).push(pattern);
   }
 
+  const toRoute = (routeId: string, pattern: Resource, stations: string[]): Route => ({
+    id: `${routeId}-${pattern.id}`,
+    label: SILVER_LABELS[routeId] ?? `${stations[0]} – ${stations[stations.length - 1]}`,
+    stations,
+  });
+
   const routesForRoute = (routeId: string): Route[] => {
     const patterns = byRoute.get(routeId) ?? [];
-    const dir0 = patterns.filter((p) => p.attributes?.direction_id === 0);
-    const chosen = dir0.length > 0 ? dir0 : patterns;
-    const routes: Route[] = [];
-    for (const pattern of chosen) {
-      const stations = stationsFor(pattern);
-      if (stations.length === 0) continue;
-      routes.push({
-        id: `${routeId}-${pattern.id}`,
-        label: `${stations[0]} – ${stations[stations.length - 1]}`,
-        stations,
-      });
+
+    // Rail routes have canonical patterns — each is a full branch. Prefer
+    // direction 0, falling back to 1 only if a route has no canonical dir-0.
+    const canonical = patterns.filter((p) => p.attributes?.canonical === true);
+    if (canonical.length > 0) {
+      const dir0 = canonical.filter((p) => p.attributes?.direction_id === 0);
+      const chosen = dir0.length > 0 ? dir0 : canonical;
+      const routes: Route[] = [];
+      for (const pattern of chosen) {
+        const stations = stationsFor(pattern);
+        if (stations.length > 0) routes.push(toRoute(routeId, pattern, stations));
+      }
+      return routes;
     }
-    return routes;
+
+    // Bus routes (Silver Line) have no canonical patterns, so use the single
+    // most complete typical pattern — that captures every stop on the branch.
+    const typical = patterns.filter((p) => p.attributes?.typicality === 1);
+    const pool = typical.length > 0 ? typical : patterns;
+    let best: Resource | null = null;
+    let bestStations: string[] = [];
+    for (const pattern of pool) {
+      const stations = stationsFor(pattern);
+      if (stations.length > bestStations.length) {
+        best = pattern;
+        bestStations = stations;
+      }
+    }
+    return best ? [toRoute(routeId, best, bestStations)] : [];
   };
 
   const lines: Line[] = [];
@@ -137,9 +174,5 @@ export async function fetchLines(): Promise<Line[]> {
   }
 
   if (lines.length === 0) throw new Error("MBTA API returned no usable station data");
-
-  // The Silver Line (BRT) has no canonical patterns to sync, so carry the
-  // curated map-style list through alongside the freshly fetched rail lines.
-  lines.push(SILVER_LINE);
   return lines;
 }

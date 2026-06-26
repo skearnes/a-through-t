@@ -22,13 +22,15 @@ export interface Line {
 }
 
 /**
- * The Silver Line, as the map-style key stations rather than every bus stop.
+ * The Silver Line — every stop on each branch's representative trip.
  *
  * The Silver Line is bus rapid transit, so unlike the four rail lines it has no
  * canonical route patterns in the V3 API — its representative trips are a mix of
  * grade-separated stations and dozens of surface "Washington St @ …" bus stops.
- * This is a hand-curated list of the recognizable stations the rapid-transit map
- * shows; it is static and does not live-sync (the sync re-appends it as-is).
+ * Each branch is the most complete typical pattern for an SL route, so the list
+ * includes the surface bus stops along the SL4/SL5 corridor, not just the named
+ * stations. This is the offline fallback; the live sync rebuilds it the same way
+ * (see `fetchLines`), so the two stay in step.
  */
 export const SILVER_LINE: Line = {
   id: "silver",
@@ -36,50 +38,34 @@ export const SILVER_LINE: Line = {
   color: "#7C878E",
   routes: [
     {
-      id: "sl1",
-      label: "SL1 — Logan Airport",
-      stations: [
-        "South Station",
-        "Courthouse",
-        "World Trade Center",
-        "Silver Line Way",
-        "Logan Terminal A",
-        "Logan Terminal B",
-        "Logan Terminal C",
-        "Logan Terminal E",
-      ],
+      id: "sl741",
+      label: "SL1 · Logan Airport",
+      stations: ["Terminal A", "Terminal B Stop 1 - Arrivals Level", "Terminal B Stop 2 - Arrivals Level", "Terminal C - Arrivals Level", "Terminal E - Arrivals Level", "Congress St @ World Trade Center Sta", "Silver Line Way", "World Trade Center", "Courthouse", "South Station"],
     },
     {
-      id: "sl2",
-      label: "SL2 — Design Center",
-      stations: [
-        "South Station",
-        "Courthouse",
-        "World Trade Center",
-        "Silver Line Way",
-        "Design Center",
-      ],
+      id: "sl742",
+      label: "SL2 · Design Center",
+      stations: ["23 Drydock Ave", "27 Drydock Ave", "Drydock Ave @ Black Falcon Ave", "Drydock Ave @ Design Center Place", "Northern Ave @ Tide St", "Northern Ave opp Harbor St", "Silver Line Way", "World Trade Center", "Courthouse", "South Station"],
     },
     {
-      id: "sl3",
-      label: "SL3 — Chelsea",
-      stations: [
-        "South Station",
-        "Courthouse",
-        "World Trade Center",
-        "Silver Line Way",
-        "Eastern Avenue",
-        "Box District",
-        "Bellingham Square",
-        "Chelsea",
-      ],
+      id: "sl743",
+      label: "SL3 · Chelsea",
+      stations: ["Chelsea", "Bellingham Square", "Box District", "Eastern Avenue", "Airport", "Congress St @ World Trade Center Sta", "Silver Line Way", "World Trade Center", "Courthouse", "South Station"],
     },
     {
-      // SL4 (South Station) and SL5 (Downtown Crossing) both run the Washington
-      // Street corridor to Nubian; map-style keeps only the named endpoints.
-      id: "sl45",
-      label: "SL4 / SL5 — Nubian",
-      stations: ["South Station", "Nubian"],
+      id: "sl751",
+      label: "SL4 · Nubian",
+      stations: ["Essex St @ Atlantic Ave", "Chinatown Gate", "Washington St @ Tufts Med Ctr", "Washington St @ Herald St", "Washington St @ E Berkeley St", "Washington St @ W Dedham St", "Washington St @ W Newton St", "Washington St @ Worcester St", "Washington St @ Massachusetts Ave", "Washington St @ Lenox St", "Washington St @ Melnea Cass Blvd", "Nubian"],
+    },
+    {
+      id: "sl749",
+      label: "SL5 · Nubian",
+      stations: ["Temple Pl @ Washington St", "Tremont St @ Boylston Station", "Washington St @ Tufts Med Ctr", "Washington St @ Herald St", "Washington St @ E Berkeley St", "Washington St @ W Dedham St", "Washington St @ W Newton St", "Washington St @ Worcester St", "Washington St @ Massachusetts Ave", "Washington St @ Lenox St", "Washington St @ Melnea Cass Blvd", "Nubian"],
+    },
+    {
+      id: "sl746",
+      label: "SLW · Silver Line Way",
+      stations: ["South Station", "Courthouse", "World Trade Center", "Silver Line Way"],
     },
   ],
 };
