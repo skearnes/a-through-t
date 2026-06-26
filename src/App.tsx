@@ -1,10 +1,28 @@
 import { useState, useEffect, useMemo, useCallback, type CSSProperties } from "react";
 import { LINES, allStations, lineStations, type Line } from "./data";
-import { loadVisited, saveVisited, today, type Visited } from "./storage";
+import {
+  loadVisited,
+  saveVisited,
+  loadLines,
+  saveLines,
+  today,
+  type Visited,
+} from "./storage";
+import { fetchLines } from "./mbta";
 import "./App.css";
 
-const ALL = allStations();
-const TOTAL = ALL.size;
+type SyncState = "idle" | "syncing" | "error";
+
+/** Format an ISO YYYY-MM-DD as a short "Mon D, YYYY" label. */
+function formatSyncedAt(iso: string): string {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  return new Date(t).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
 
 /** Format an ISO YYYY-MM-DD as a short "Mon D" label. */
 function formatDate(iso: string): string {
@@ -23,6 +41,10 @@ function countVisited(names: Iterable<string>, visited: Visited): number {
 }
 
 export default function App() {
+  const [lines, setLines] = useState<Line[]>(LINES);
+  const [syncedAt, setSyncedAt] = useState<string | null>(null);
+  const [syncState, setSyncState] = useState<SyncState>("idle");
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [visited, setVisited] = useState<Visited>({});
   const [loaded, setLoaded] = useState(false);
   const [persists, setPersists] = useState(true);
@@ -30,9 +52,17 @@ export default function App() {
   const [view, setView] = useState<"map" | "share">("map");
   const [justFinished, setJustFinished] = useState<string | null>(null);
 
-  // Load saved progress once on mount.
+  const ALL = useMemo(() => allStations(lines), [lines]);
+  const TOTAL = ALL.size;
+
+  // Load cached MBTA-synced data (falling back to the static list) and saved
+  // progress once on mount.
   useEffect(() => {
-    const { visited: saved, persists: ok } = loadVisited(ALL);
+    const cached = loadLines();
+    const startLines = cached?.lines ?? LINES;
+    setLines(startLines);
+    setSyncedAt(cached?.syncedAt ?? null);
+    const { visited: saved, persists: ok } = loadVisited(allStations(startLines));
     setVisited(saved);
     setPersists(ok);
     setLoaded(true);
@@ -41,6 +71,34 @@ export default function App() {
   const persist = useCallback((next: Visited) => {
     if (!saveVisited(next)) setPersists(false);
   }, []);
+
+  // Pull the authoritative station lists from the MBTA V3 API. On success the
+  // new lists are cached and any saved check-ins for stations that no longer
+  // exist are dropped; on failure we keep whatever lists we already had.
+  const sync = useCallback(async () => {
+    setSyncState("syncing");
+    setSyncError(null);
+    try {
+      const fresh = await fetchLines();
+      const at = new Date().toISOString();
+      setLines(fresh);
+      setSyncedAt(at);
+      saveLines({ lines: fresh, syncedAt: at });
+      const known = allStations(fresh);
+      setVisited((prev) => {
+        const next: Visited = {};
+        for (const [name, date] of Object.entries(prev)) {
+          if (known.has(name)) next[name] = date;
+        }
+        persist(next);
+        return next;
+      });
+      setSyncState("idle");
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : "Sync failed");
+      setSyncState("error");
+    }
+  }, [persist]);
 
   // Mark a station visited with today's date. Tapping an already-visited station
   // is a no-op here — removal is a separate, deliberate action so a stray tap
@@ -95,9 +153,9 @@ export default function App() {
     persist({});
   }, [persist]);
 
-  const done = useMemo(() => countVisited(ALL, visited), [visited]);
+  const done = useMemo(() => countVisited(ALL, visited), [ALL, visited]);
   const pct = TOTAL ? Math.round((done / TOTAL) * 100) : 0;
-  const active = LINES.find((l) => l.id === activeLine) ?? LINES[0];
+  const active = lines.find((l) => l.id === activeLine) ?? lines[0];
 
   // Small donut for the share view.
   const Ring = ({ line }: { line: Line }) => {
@@ -171,7 +229,7 @@ export default function App() {
         </div>
 
         <div className="att__bar">
-          {LINES.map((l) => {
+          {lines.map((l) => {
             const ls = lineStations(l);
             const d = countVisited(ls, visited);
             return (
@@ -186,7 +244,7 @@ export default function App() {
       {view === "map" && (
         <>
           <div className="att__tabs">
-            {LINES.map((l) => {
+            {lines.map((l) => {
               const ls = lineStations(l);
               const d = countVisited(ls, visited);
               const on = activeLine === l.id;
@@ -210,7 +268,7 @@ export default function App() {
 
           {justFinished &&
             (() => {
-              const l = LINES.find((x) => x.id === justFinished);
+              const l = lines.find((x) => x.id === justFinished);
               if (!l) return null;
               return (
                 <div className="att__banner" style={{ background: l.color }}>
@@ -293,7 +351,7 @@ export default function App() {
             {done} of {TOTAL} MBTA stations visited
           </div>
           <div className="att__rings">
-            {LINES.map((l) => (
+            {lines.map((l) => (
               <Ring key={l.id} line={l} />
             ))}
           </div>
@@ -314,15 +372,29 @@ export default function App() {
         <button className="att__link" onClick={reset}>
           Reset
         </button>
+        <button
+          className="att__link"
+          onClick={sync}
+          disabled={syncState === "syncing"}
+        >
+          {syncState === "syncing" ? "Syncing…" : "Sync from MBTA"}
+        </button>
         {!persists && (
           <span className="att__note">
             Heads up: progress isn't saving in this browser, so it'll reset when you
             reload.
           </span>
         )}
+        {syncState === "error" && (
+          <span className="att__note att__note--err">
+            Couldn't sync ({syncError}). Showing the
+            {syncedAt ? " last synced" : " offline"} station list.
+          </span>
+        )}
         <span className="att__note">
-          Station lists are a starting scaffold — they'll be verified against the MBTA V3
-          API, especially the Green Line branches.
+          {syncedAt
+            ? `Stations synced from the MBTA on ${formatSyncedAt(syncedAt)}.`
+            : "Using the built-in offline station list — tap “Sync from MBTA” for the latest."}
         </span>
       </div>
     </div>

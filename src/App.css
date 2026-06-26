@@ -292,6 +292,13 @@ button.att__row {
   font-size: 11px;
   line-height: 1.5;
 }
+.att__note--err {
+  color: #c0341d;
+}
+.att__link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .att__sharebtn {
   margin-left: auto;
   background: var(--ink);

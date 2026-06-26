@@ -7,9 +7,12 @@
  * per-station date feature without a later migration.
  */
 
+import type { Line } from "./data";
+
 export type Visited = Record<string, string | null>;
 
 const STORAGE_KEY = "a-through-t:v1";
+const LINES_KEY = "a-through-t:lines:v1";
 
 /** Today's date as a YYYY-MM-DD string in the user's local timezone. */
 export function today(): string {
@@ -51,6 +54,51 @@ export function loadVisited(known: Set<string>): { visited: Visited; persists: b
 export function saveVisited(visited: Visited): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(visited));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Station data synced from the MBTA API, with the time it was fetched. */
+export interface SyncedLines {
+  lines: Line[];
+  syncedAt: string;
+}
+
+/**
+ * Load the last MBTA-synced station data, if any.
+ *
+ * @returns The cached lines and sync timestamp, or null if nothing valid is stored.
+ */
+export function loadLines(): SyncedLines | null {
+  try {
+    const raw = localStorage.getItem(LINES_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray((parsed as SyncedLines).lines) &&
+      (parsed as SyncedLines).lines.length > 0 &&
+      typeof (parsed as SyncedLines).syncedAt === "string"
+    ) {
+      return parsed as SyncedLines;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persist MBTA-synced station data.
+ *
+ * @returns True on success, false if the write was rejected (e.g. quota/private mode).
+ */
+export function saveLines(synced: SyncedLines): boolean {
+  try {
+    localStorage.setItem(LINES_KEY, JSON.stringify(synced));
     return true;
   } catch {
     return false;
